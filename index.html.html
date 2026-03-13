@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>El Ahorro — Informe Movimientos</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#eef2f7;font-family:sans-serif;padding:14px;}
+
+.panel{background:#fff;border-radius:10px;border:0.5px solid #c8d8ea;padding:16px;margin-bottom:12px;}
+.panel h3{font-size:12px;font-weight:700;color:#1B3A6B;margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px;}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;}
+.field label{font-size:11px;color:#5F5E5A;display:block;margin-bottom:4px;font-weight:600;}
+.field input,.field select{
+  width:100%;padding:8px 10px;border-radius:6px;
+  border:1px solid #B8CCDF;font-size:12px;color:#1B3A6B;background:#fff;
+}
+.field input:focus,.field select:focus{outline:none;border-color:#2A5298;}
+
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;}
+.btn{padding:9px 20px;border-radius:7px;border:none;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s;}
+.btn-primary{background:#1B3A6B;color:#fff;}
+.btn-primary:hover{background:#2A5298;}
+.btn-demo{background:#fff;color:#1B3A6B;border:1.5px solid #1B3A6B;}
+.btn-demo:hover{background:#EEF4FB;}
+.btn-dl{background:#22763B;color:#fff;}
+.btn-dl:hover{background:#1a5c2e;}
+.btn-dl:disabled{background:#aaa;cursor:not-allowed;}
+
+.status{
+  display:flex;align-items:center;gap:8px;padding:8px 14px;
+  border-radius:7px;border:0.5px solid #B8CCDF;background:#EEF4FB;
+  font-size:12px;color:#1B3A6B;margin-bottom:12px;
+}
+.dot{width:9px;height:9px;border-radius:50%;background:#22763B;flex-shrink:0;}
+.dot.cargando{background:#EF9F27;animation:pulso .7s infinite alternate;}
+.dot.error{background:#B83232;}
+@keyframes pulso{to{opacity:.2;}}
+
+.hint{
+  font-size:11px;color:#5F5E5A;line-height:1.7;margin-top:10px;
+  background:#f5f8fc;padding:10px 12px;border-radius:6px;border-left:3px solid #2A5298;
+}
+.hint code{background:#dde8f8;padding:1px 5px;border-radius:3px;font-size:10.5px;color:#1B3A6B;}
+
+#svg-wrap{overflow-x:auto;border-radius:10px;}
+#svg-wrap svg{display:block;width:100%;height:auto;}
+#placeholder{
+  background:#fff;border:1.5px dashed #B8CCDF;border-radius:10px;
+  padding:60px;text-align:center;color:#888;font-size:14px;
+}
+</style>
+</head>
+<body>
+
+<!-- CONFIG PANEL -->
+<div class="panel">
+  <h3>Conexión AppSheet API</h3>
+  <div class="grid2" style="margin-bottom:10px;">
+    <div class="field">
+      <label>App ID</label>
+      <input id="appid" type="text" placeholder="03a429e1-ab3d-4a2c-93bb-005868ed6141"/>
+    </div>
+    <div class="field">
+      <label>Access Key</label>
+      <input id="apikey" type="text" placeholder="V2-r6FdR-gTVN9-XDmAa-rRfCK-WB8Nj-O4pxQ-IhjVi-wRyMH"/>
+    </div>
+  </div>
+  <div class="hint">
+    <strong>¿Dónde obtenerlos?</strong> En AppSheet → tu app → <code>Manage → Integrations → IN: API Access</code><br/>
+    Activa la API, copia el <code>App ID</code> y genera un <code>Access Key</code>.<br/>
+    La tabla debe llamarse exactamente <code>Movimientos</code> con los campos:
+    <code>ID, FECHA, COBRO, PRESTAMOS, BASE, GASTOS, EXP_GASTO, SUTILIDAD, EFECTIVO, FALTANTE, EMAIL</code>
+  </div>
+</div>
+
+<!-- FILTRO + BOTONES -->
+<div class="toolbar">
+  <div class="field">
+    <label style="font-size:11px;color:#5F5E5A;font-weight:600;">Mes</label>
+    <select id="sel-mes" style="padding:9px 12px;border-radius:6px;border:1px solid #B8CCDF;font-size:13px;color:#1B3A6B;">
+      <option value="1">Enero</option>
+      <option value="2">Febrero</option>
+      <option value="3" selected>Marzo</option>
+      <option value="4">Abril</option>
+      <option value="5">Mayo</option>
+      <option value="6">Junio</option>
+      <option value="7">Julio</option>
+      <option value="8">Agosto</option>
+      <option value="9">Septiembre</option>
+      <option value="10">Octubre</option>
+      <option value="11">Noviembre</option>
+      <option value="12">Diciembre</option>
+    </select>
+  </div>
+  <div class="field">
+    <label style="font-size:11px;color:#5F5E5A;font-weight:600;">Año</label>
+    <select id="sel-anio" style="padding:9px 12px;border-radius:6px;border:1px solid #B8CCDF;font-size:13px;color:#1B3A6B;">
+      <option value="2025">2025</option>
+      <option value="2026" selected>2026</option>
+      <option value="2027">2027</option>
+    </select>
+  </div>
+  <button class="btn btn-primary" onclick="consultarAppSheet()" style="align-self:flex-end;margin-bottom:1px;">Consultar AppSheet</button>
+  <button class="btn btn-demo"    onclick="cargarDemo()"         style="align-self:flex-end;margin-bottom:1px;">Datos demo</button>
+  <button class="btn btn-dl"      onclick="descargarSVG()" id="btn-dl" disabled style="align-self:flex-end;margin-bottom:1px;">Descargar SVG</button>
+</div>
+
+<!-- STATUS -->
+<div class="status">
+  <span class="dot" id="dot"></span>
+  <span id="status-txt">Ingresa tu App ID y Access Key, luego pulsa "Consultar AppSheet"</span>
+</div>
+
+<!-- SVG OUTPUT -->
+<div id="svg-wrap">
+  <div id="placeholder">El informe aparecerá aquí con los datos de tu tabla Movimientos</div>
+</div>
+
+<script>
+// ─────────────────────────────────────────
+// DATOS DEMO — tus 17 registros reales
+// ─────────────────────────────────────────
+var DEMO = [
+  {ID:1, FECHA:"01/03/2026",COBRO:100,  PRESTAMOS:103,  BASE:70,  GASTOS:150, EXP_GASTO:"Moto",SUTILIDAD:140,  EFECTIVO:400,  FALTANTE:0,     EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:2, FECHA:"02/03/2026",COBRO:2000, PRESTAMOS:1300, BASE:950, GASTOS:100, EXP_GASTO:"Moto",SUTILIDAD:190,  EFECTIVO:390,  FALTANTE:0,     EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:3, FECHA:"03/03/2026",COBRO:1000, PRESTAMOS:1230, BASE:350, GASTOS:400, EXP_GASTO:"Moto",SUTILIDAD:70,   EFECTIVO:1000, FALTANTE:0,     EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:4, FECHA:"04/03/2026",COBRO:550,  PRESTAMOS:930,  BASE:850, GASTOS:0,   EXP_GASTO:"Moto",SUTILIDAD:170,  EFECTIVO:70,   FALTANTE:0,     EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:5, FECHA:"05/03/2026",COBRO:2000, PRESTAMOS:1000, BASE:10,  GASTOS:30,  EXP_GASTO:"Moto",SUTILIDAD:970,  EFECTIVO:0,    FALTANTE:-10,   EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:6, FECHA:"06/03/2026",COBRO:2000, PRESTAMOS:1500, BASE:30,  GASTOS:15,  EXP_GASTO:"Casa",SUTILIDAD:500,  EFECTIVO:0,    FALTANTE:-15,   EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:7, FECHA:"07/03/2026",COBRO:1000, PRESTAMOS:300,  BASE:25,  GASTOS:30,  EXP_GASTO:"Casa",SUTILIDAD:600,  EFECTIVO:0,    FALTANTE:-95,   EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:8, FECHA:"08/03/2026",COBRO:3000, PRESTAMOS:250,  BASE:30,  GASTOS:50,  EXP_GASTO:"Casa",SUTILIDAD:2700, EFECTIVO:0,    FALTANTE:-30,   EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:9, FECHA:"09/03/2026",COBRO:2500, PRESTAMOS:350,  BASE:200, GASTOS:250, EXP_GASTO:"Casa",SUTILIDAD:2000, EFECTIVO:0,    FALTANTE:-100,  EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:10,FECHA:"10/03/2026",COBRO:2500, PRESTAMOS:350,  BASE:200, GASTOS:250, EXP_GASTO:"Casa",SUTILIDAD:2000, EFECTIVO:0,    FALTANTE:-100,  EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:11,FECHA:"11/03/2026",COBRO:6000, PRESTAMOS:288,  BASE:30,  GASTOS:60,  EXP_GASTO:"Casa",SUTILIDAD:57,   EFECTIVO:25,   FALTANTE:-5625, EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:12,FECHA:"12/03/2026",COBRO:1200, PRESTAMOS:3888, BASE:588, GASTOS:8686,EXP_GASTO:"Casa",SUTILIDAD:28888,EFECTIVO:1700, FALTANTE:-2353, EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:13,FECHA:"13/03/2026",COBRO:2000, PRESTAMOS:1550, BASE:30,  GASTOS:56,  EXP_GASTO:"Casa",SUTILIDAD:420,  EFECTIVO:0,    FALTANTE:-4,    EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:14,FECHA:"14/03/2026",COBRO:52,   PRESTAMOS:0,    BASE:0,   GASTOS:5,   EXP_GASTO:"Casa",SUTILIDAD:58,   EFECTIVO:0,    FALTANTE:0,     EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:15,FECHA:"15/03/2026",COBRO:52,   PRESTAMOS:0,    BASE:0,   GASTOS:0,   EXP_GASTO:"Casa",SUTILIDAD:0,    EFECTIVO:0,    FALTANTE:-52,   EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:16,FECHA:"16/03/2026",COBRO:5000, PRESTAMOS:300,  BASE:0,   GASTOS:0,   EXP_GASTO:"Casa",SUTILIDAD:250,  EFECTIVO:0,    FALTANTE:-1750, EMAIL:"alejandrocastrillonlopez@gmail.com"},
+  {ID:17,FECHA:"17/03/2026",COBRO:52,   PRESTAMOS:0,    BASE:0,   GASTOS:0,   EXP_GASTO:"Casa",SUTILIDAD:5,    EFECTIVO:0,    FALTANTE:-47,   EMAIL:"alejandrocastrillonlopez@gmail.com"}
+];
+
+var MESES = ["","Enero","Febrero","Marzo","Abril","Mayo","Junio",
+             "Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+
+// ─────────────────────────────────────────
+// HELPERS
+// ─────────────────────────────────────────
+function setStatus(msg, estado) {
+  document.getElementById("status-txt").textContent = msg;
+  var d = document.getElementById("dot");
+  d.className = "dot" + (estado==="cargando" ? " cargando" : estado==="error" ? " error" : "");
+}
+
+function fmt(n) {
+  var num = parseFloat(n);
+  if (isNaN(num) || n==="" || n===null || n===undefined) return "-";
+  return num.toLocaleString("es-CO", {minimumFractionDigits:0, maximumFractionDigits:2});
+}
+
+function parseFecha(str) {
+  if (!str) return null;
+  str = String(str).trim();
+  var m;
+  // DD/MM/YYYY
+  m = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return { d:+m[1], mes:+m[2], a:+m[3] };
+  // YYYY-MM-DD
+  m = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return { d:+m[3], mes:+m[2], a:+m[1] };
+  // MM/DD/YYYY (AppSheet a veces devuelve este formato)
+  m = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return { d:+m[2], mes:+m[1], a:+m[3] };
+  return null;
+}
+
+function formatFecha(str) {
+  var p = parseFecha(str);
+  if (!p) return str || "";
+  return String(p.d).padStart(2,"0")+"/"+String(p.mes).padStart(2,"0")+"/"+p.a;
+}
+
+// Normaliza una fila cruda de AppSheet a los campos exactos de tu tabla
+function normalizar(r) {
+  // AppSheet puede devolver nombres con capitalización distinta
+  function get(keys) {
+    for (var i=0;i<keys.length;i++) {
+      if (r[keys[i]] !== undefined && r[keys[i]] !== null) return r[keys[i]];
+    }
+    return "";
+  }
+  return {
+    ID:        get(["ID","Id","id"]),
+    FECHA:     formatFecha(get(["FECHA","Fecha","fecha"])),
+    COBRO:     get(["COBRO","Cobro","cobro"]),
+    PRESTAMOS: get(["PRESTAMOS","Prestamos","prestamos"]),
+    BASE:      get(["BASE","Base","base"]),
+    GASTOS:    get(["GASTOS","Gastos","gastos"]),
+    EXP_GASTO: get(["EXP_GASTO","Exp_Gasto","exp_gasto","EXP","Exp"]),
+    SUTILIDAD: get(["SUTILIDAD","Sutilidad","sutilidad","UTILIDAD","Utilidad"]),
+    EFECTIVO:  get(["EFECTIVO","Efectivo","efectivo"]),
+    FALTANTE:  get(["FALTANTE","Faltante","faltante"]),
+    EMAIL:     get(["EMAIL","Email","email"])
+  };
+}
+
+// ─────────────────────────────────────────
+// CONSULTAR APPSHEET API
+// ─────────────────────────────────────────
+async function consultarAppSheet() {
+  var appId  = document.getElementById("appid").value.trim();
+  var apiKey = document.getElementById("apikey").value.trim();
+  var mes    = parseInt(document.getElementById("sel-mes").value);
+  var anio   = parseInt(document.getElementById("sel-anio").value);
+
+  if (!appId || !apiKey) {
+    setStatus("Debes ingresar el App ID y el Access Key", "error");
+    return;
+  }
+
+  setStatus("Consultando tabla Movimientos en AppSheet…", "cargando");
+
+  var url = "https://api.appsheet.com/api/v2/apps/" + appId
+          + "/tables/Movimientos/Action";
+
+  try {
+    var resp = await fetch(url, {
+      method: "POST",
+      headers: {
+        "ApplicationAccessKey": apiKey,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        Action: "Find",
+        Properties: { Locale:"es-CO", Timezone:"America/Bogota" },
+        Rows: []
+      })
+    });
+
+    if (!resp.ok) {
+      var txt = await resp.text();
+      setStatus("Error " + resp.status + ": " + txt.substring(0,150), "error");
+      return;
+    }
+
+    var json = await resp.json();
+
+    // AppSheet puede envolver en .rows, .Rows o devolver array directo
+    var todos = Array.isArray(json) ? json
+              : (json.rows || json.Rows || json.data || json.Data || []);
+
+    // Filtrar por mes y año usando el campo FECHA
+    var filtrados = todos.filter(function(r) {
+      var raw = r["FECHA"] || r["Fecha"] || r["fecha"] || "";
+      var p   = parseFecha(String(raw));
+      return p && p.mes === mes && p.a === anio;
+    });
+
+    var rows = filtrados.map(normalizar);
+
+    setStatus(
+      rows.length + " registros de " + MESES[mes] + " " + anio +
+      " — total en tabla: " + todos.length, "ok"
+    );
+    dibujarInforme(rows, mes, anio);
+
+  } catch(e) {
+    setStatus("Error de conexión: " + e.message +
+      " — Verifica que la API esté activa en AppSheet", "error");
+  }
+}
+
+// ─────────────────────────────────────────
+// CARGAR DATOS DEMO
+// ─────────────────────────────────────────
+function cargarDemo() {
+  var mes  = parseInt(document.getElementById("sel-mes").value);
+  var anio = parseInt(document.getElementById("sel-anio").value);
+  var rows = DEMO.filter(function(r) {
+    var p = parseFecha(r.FECHA);
+    return p && p.mes === mes && p.a === anio;
+  });
+  setStatus("Datos demo — " + rows.length + " registros de " + MESES[mes] + " " + anio, "ok");
+  dibujarInforme(rows, mes, anio);
+}
+
+// ─────────────────────────────────────────
+// DIBUJAR SVG — fiel al original
+// ─────────────────────────────────────────
+function dibujarInforme(rows, mes, anio) {
+  var n = rows.length;
+
+  // Totales
+  var tC=0,tP=0,tB=0,tG=0,tU=0,tE=0,tF=0;
+  rows.forEach(function(r) {
+    tC += +r.COBRO    ||0;
+    tP += +r.PRESTAMOS||0;
+    tB += +r.BASE     ||0;
+    tG += +r.GASTOS   ||0;
+    tU += +r.SUTILIDAD||0;
+    tE += +r.EFECTIVO ||0;
+    tF += +r.FALTANTE ||0;
+  });
+
+  // Geometría dinámica
+  var RH   = 20;
+  var HDR  = 108;
+  var DINI = HDR + 24;
+  var DFIN = DINI + n * RH;
+  var TBOT = DFIN + 26;
+  var CTOP = TBOT + 14;
+  var CBOT = CTOP + 52;
+  var FTOP = CBOT + 12;
+  var DTOP = FTOP + 28;
+  var H    = DTOP + 60;
+
+  var MES_LABEL = MESES[mes].toUpperCase() + " " + anio;
+
+  // ── Generación del SVG ──
+  var o = [];
+  function p(s){ o.push(s); }
+
+  p('<svg width="900" height="'+H+'" viewBox="0 0 900 '+H+'" xmlns="http://www.w3.org/2000/svg">');
+
+  // — ENCABEZADO —
+  p('<rect x="0" y="0" width="900" height="85" fill="#1B3A6B"/>');
+  p('<circle cx="52" cy="42" r="28" fill="#2A5298" stroke="#4A7ED0" stroke-width="1"/>');
+  // Ícono león estilizado con formas SVG
+  p('<polygon points="52,22 60,36 44,36" fill="#A8C4E8" opacity="0.9"/>');
+  p('<ellipse cx="52" cy="46" rx="14" ry="12" fill="#A8C4E8" opacity="0.85"/>');
+  p('<ellipse cx="47" cy="43" rx="3" ry="3.5" fill="#2A5298"/>');
+  p('<ellipse cx="57" cy="43" rx="3" ry="3.5" fill="#2A5298"/>');
+  p('<ellipse cx="52" cy="50" rx="4" ry="2.5" fill="#2A5298"/>');
+
+  p(T(460,20,15,700,"#FFFFFF","INFORME DE MOVIMIENTOS POR MES","letter-spacing='2'"));
+  p(T(460,36,9, 400,"#A8C4E8","NIT: 8708265892-9","letter-spacing='1'"));
+  p(T(460,50,8, 400,"#7EB3D8","INFORME ELABORADO POR DIDIER CASTRILLON LOPEZ","letter-spacing='1'"));
+  p(T(460,72,18,900,"#FFFFFF","EL AHORRO","letter-spacing='3'"));
+
+  // — FRANJA SUBTÍTULO —
+  p('<rect x="0" y="85" width="900" height="20" fill="#2A5298"/>');
+  p(T(450,98,9,400,"#DDEEFF","MOVIMIENTOS DEL MES \u2014 "+MES_LABEL+" ("+n+" REGISTROS)","letter-spacing='1'"));
+
+  // — CABECERA TABLA —
+  p('<rect x="5" y="'+HDR+'" width="890" height="24" fill="#1B3A6B"/>');
+
+  var COLS = [
+    {x:22,  l:"ID"},
+    {x:68,  l:"FECHA"},
+    {x:130, l:"COBRO"},
+    {x:192, l:"PRESTAMOS"},
+    {x:248, l:"BASE"},
+    {x:298, l:"GASTOS"},
+    {x:348, l:"EXP_GASTO"},
+    {x:410, l:"SUTILIDAD"},
+    {x:468, l:"EFECTIVO"},
+    {x:530, l:"FALTANTE"},
+    {x:720, l:"EMAIL"}
+  ];
+
+  COLS.forEach(function(c){
+    p(T(c.x, HDR+14, 7.5, 700, "#FFFFFF", c.l));
+  });
+
+  // Divisores cabecera
+  [40,95,158,218,270,322,378,438,498,560,620].forEach(function(x){
+    p(L(x,HDR,x,HDR+24,"#4A7ED0",0.5));
+  });
+
+  // — FILAS DE DATOS —
+  rows.forEach(function(r, i){
+    var y   = DINI + i*RH;
+    var cy  = y + 13;
+    var bg  = i%2===0 ? "#EEF4FB" : "#FFFFFF";
+    var fc  = parseFloat(r.FALTANTE)||0;
+    var fColor = fc < 0 ? "#B83232" : (fc > 0 ? "#22763B" : "#1B3A6B");
+
+    p('<rect x="5" y="'+y+'" width="890" height="'+RH+'" fill="'+bg+'"/>');
+    p(T(22,  cy,7.5,400,"#1B3A6B", esc(r.ID)));
+    p(T(68,  cy,7.5,400,"#1B3A6B", esc(r.FECHA)));
+    p(T(130, cy,7.5,400,"#1B3A6B", fmt(r.COBRO)));
+    p(T(192, cy,7.5,400,"#1B3A6B", fmt(r.PRESTAMOS)));
+    p(T(248, cy,7.5,400,"#1B3A6B", fmt(r.BASE)));
+    p(T(298, cy,7.5,400,"#1B3A6B", fmt(r.GASTOS)));
+    p(T(348, cy,7.5,400,"#1B3A6B", esc(r.EXP_GASTO)||"-"));
+    p(T(410, cy,7.5,700,"#22763B", fmt(r.SUTILIDAD)));
+    p(T(468, cy,7.5,400,"#1B3A6B", fmt(r.EFECTIVO)));
+    p(T(530, cy,7.5,700,fColor,    fmt(r.FALTANTE)));
+    p(T(720, cy,6.5,400,"#2A5298", esc(r.EMAIL)));
+  });
+
+  // Líneas horizontales
+  for(var i=0; i<=n; i++){
+    p(L(5, DINI+i*RH, 895, DINI+i*RH, "#B8CCDF", 0.4));
+  }
+
+  // Líneas verticales
+  [40,95,158,218,270,322,378,438,498,560,620].forEach(function(x){
+    p(L(x,DINI,x,DFIN,"#B8CCDF",0.4));
+  });
+
+  // Borde exterior tabla
+  p('<rect x="5" y="'+HDR+'" width="890" height="'+(DFIN-HDR)+'" rx="3" fill="none" stroke="#1B3A6B" stroke-width="1"/>');
+
+  // — FILA TOTALES —
+  p('<rect x="5" y="'+DFIN+'" width="890" height="26" fill="#2A5298"/>');
+  var ty = DFIN+17;
+  p(T(22, ty,7.5,700,"#FFFFFF","TOTAL"));
+  p(T(130,ty,7.5,700,"#FFFFFF",fmt(tC)));
+  p(T(192,ty,7.5,700,"#FFFFFF",fmt(tP)));
+  p(T(248,ty,7.5,700,"#FFFFFF",fmt(tB)));
+  p(T(298,ty,7.5,700,"#FFFFFF",fmt(tG)));
+  p(T(410,ty,7.5,700,"#7AE09A",fmt(tU)));
+  p(T(468,ty,7.5,700,"#FFFFFF",fmt(tE)));
+  p(T(530,ty,7.5,700,tF<0?"#F4A4A4":"#7AE09A",fmt(tF)));
+
+  // — TARJETAS RESUMEN —
+  var cards = [
+    {x:5,   w:135,lbl:"Total cobro",     val:fmt(tC),vc:"#1B3A6B",bg:"#EEF4FB",bc:"#2A5298"},
+    {x:148, w:135,lbl:"Total prestamos", val:fmt(tP),vc:"#1B3A6B",bg:"#EEF4FB",bc:"#2A5298"},
+    {x:291, w:135,lbl:"Total sutilidad", val:fmt(tU),vc:"#22763B",bg:"#EEF4FB",bc:"#2A5298"},
+    {x:434, w:135,lbl:"Total efectivo",  val:fmt(tE),vc:"#1B3A6B",bg:"#EEF4FB",bc:"#2A5298"},
+    {x:577, w:135,lbl:"Total faltante",  val:fmt(tF),
+      vc:tF<0?"#B83232":"#22763B", bg:tF<0?"#FFF0F0":"#EEF4FB", bc:tF<0?"#B83232":"#2A5298"},
+    {x:720, w:175,lbl:"Total gastos",    val:fmt(tG),vc:"#1B3A6B",bg:"#EEF4FB",bc:"#2A5298"}
+  ];
+  cards.forEach(function(c){
+    p('<rect x="'+c.x+'" y="'+CTOP+'" width="'+c.w+'" height="50" rx="6" fill="'+c.bg+'" stroke="'+c.bc+'" stroke-width="0.5"/>');
+    p(T(c.x+c.w/2, CTOP+17, 8,  400, "#1B3A6B", c.lbl));
+    p(T(c.x+c.w/2, CTOP+37, 12, 700, c.vc,      c.val));
+  });
+
+  // — PIE DE PÁGINA —
+  p('<rect x="0" y="'+FTOP+'" width="900" height="24" fill="#1B3A6B"/>');
+  p(T(450,FTOP+14,8,400,"#A8C4E8",
+    "OBTENIDOS EN EL PRIMER SEMESTRE \u2014 EL AHORRO \u00b7 NIT 8708265892-9 \u00b7 alejandrocastrillonlopez@gmail.com",
+    "letter-spacing='1'"));
+
+  // — DECORACIÓN —
+  for(var d=0;d<10;d++){
+    p('<circle cx="'+(660+d*13)+'" cy="'+(DTOP+10)+'" r="2" fill="#2A5298" opacity="0.4"/>');
+    p('<circle cx="'+(660+d*13)+'" cy="'+(DTOP+23)+'" r="2" fill="#2A5298" opacity="0.3"/>');
+  }
+  p('<rect x="10" y="'+(DTOP+2) +'" width="35" height="35" rx="4" fill="#2A5298" opacity="0.5"/>');
+  p('<rect x="49" y="'+(DTOP+14)+'" width="24" height="24" rx="3" fill="#4A7ED0" opacity="0.4"/>');
+  p('<rect x="10" y="'+(DTOP+40)+'" width="50" height="15" rx="3" fill="#1B3A6B" opacity="0.4"/>');
+
+  p('</svg>');
+
+  var wrap = document.getElementById("svg-wrap");
+  wrap.innerHTML = o.join("");
+  document.getElementById("btn-dl").disabled = false;
+}
+
+// ─────────────────────────────────────────
+// MICRO-HELPERS SVG
+// ─────────────────────────────────────────
+function T(x,y,fs,fw,fill,content,extra){
+  var ex = extra ? " "+extra : "";
+  return '<text x="'+x+'" y="'+y+'" text-anchor="middle"'
+       + ' font-size="'+fs+'" font-weight="'+fw+'" fill="'+fill+'"'
+       + ' font-family="sans-serif"'+ex+'>'+content+'</text>';
+}
+function L(x1,y1,x2,y2,stroke,sw){
+  return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2
+       +'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
+}
+function esc(s){
+  return String(s||"")
+    .replace(/&/g,"&amp;")
+    .replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;");
+}
+
+// ─────────────────────────────────────────
+// DESCARGAR SVG
+// ─────────────────────────────────────────
+function descargarSVG(){
+  var svgEl = document.getElementById("svg-wrap").querySelector("svg");
+  if (!svgEl) return;
+  var xml  = new XMLSerializer().serializeToString(svgEl);
+  var blob = new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n'+xml],{type:"image/svg+xml"});
+  var url  = URL.createObjectURL(blob);
+  var a    = document.createElement("a");
+  var mes  = document.getElementById("sel-mes").value;
+  var anio = document.getElementById("sel-anio").value;
+  a.href = url;
+  a.download = "el_ahorro_"+MESES[+mes].toLowerCase()+"_"+anio+".svg";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Arrancar con demo
+cargarDemo();
+</script>
+</body>
+</html>
